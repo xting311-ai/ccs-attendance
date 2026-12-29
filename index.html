@@ -1,0 +1,322 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<title>CCS Site Attendance</title>
+<style>
+:root{--navy:#12355b;--ink:#17212b;--mute:#566472;--line:#b9c4cf;--bg:#f3f5f7;--card:#fff;--go:#0b6b3a;--bad:#a61b12;--sel:#e3edf8}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif}
+header{background:var(--navy);color:#fff;padding:18px 16px}
+h1{margin:0 auto;max-width:560px;font-size:22px}
+main{max-width:560px;margin:0 auto;padding:16px 16px 40px}
+fieldset,.field{border:0;margin:0 0 20px;padding:0;min-width:0}
+legend,.field>label{display:block;font-weight:650;margin-bottom:8px;padding:0}
+.opts{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.opts label{position:relative;display:flex}
+.opts input{position:absolute;opacity:0;inset:0;width:100%;height:100%;margin:0}
+.opts span{flex:1;min-height:54px;display:flex;align-items:center;justify-content:center;gap:8px;text-align:center;border:2px solid var(--line);border-radius:10px;background:var(--card);font-weight:600;padding:8px;overflow-wrap:anywhere}
+.opts input:checked+span{border-color:var(--navy);background:var(--navy);color:#fff}
+.opts input:checked+span::before{content:"✓"}
+.opts input:focus-visible+span,button:focus-visible,input:focus-visible{outline:3px solid #f0a30a;outline-offset:2px}
+input.text{width:100%;min-height:54px;font:inherit;padding:10px 14px;border:2px solid var(--line);border-radius:10px;background:var(--card);color:var(--ink)}
+.err{color:var(--bad);font-weight:600;font-size:15px;margin:6px 0 0}
+.err:empty{display:none}
+.hint{color:var(--mute);font-size:14px;margin:8px 0 0}
+button{font:inherit;font-weight:700;min-height:54px;border-radius:10px;border:2px solid var(--navy);background:var(--card);color:var(--navy);padding:10px 18px;width:100%;cursor:pointer}
+button.main{background:var(--go);border-color:var(--go);color:#fff}
+button:disabled{opacity:.5;cursor:default}
+.row{display:flex;gap:10px;margin-top:10px}
+#shot{width:100%;display:block;border-radius:10px;border:1px solid var(--line)}
+.note{border-radius:10px;padding:12px 14px;margin:0 0 16px;background:#fff4cc;border:1px solid #dfbd4a}
+.note.bad{background:#fdeceb;border-color:#e2a19c}
+#cam{position:fixed;inset:0;background:#000;color:#fff;display:flex;flex-direction:column;z-index:10}
+#cam video{flex:1;min-height:0;width:100%;object-fit:contain}
+#camBar{padding:12px 16px calc(16px + env(safe-area-inset-bottom));background:#0c151d}
+#camBar p{margin:0 0 10px;text-align:center;min-height:1.45em}
+#camBar button{background:transparent;color:#fff;border-color:#fff}
+#camBar button.main{background:#fff;color:#0c151d}
+#done{text-align:center;padding-top:28px}
+#done .tick{width:76px;height:76px;margin:0 auto 14px;border-radius:50%;background:var(--go);color:#fff;font-size:44px;line-height:76px}
+#done dl{text-align:left;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:6px 16px;margin:20px 0}
+#done dl div{display:flex;justify-content:space-between;gap:16px;padding:10px 0;border-bottom:1px solid #e3e8ed}
+#done dl div:last-child{border:0}
+#done dt{color:var(--mute)}#done dd{margin:0;font-weight:650;text-align:right}
+</style>
+</head>
+<body>
+<header><h1>CCS Site Attendance</h1></header>
+<main>
+  <div id="banner" class="note bad" role="alert" hidden></div>
+
+  <form id="gate" hidden novalidate>
+    <div class="field">
+      <label for="code">Team access code</label>
+      <input id="code" class="text" autocomplete="off" autocapitalize="characters" spellcheck="false">
+      <p class="err" id="codeErr" role="alert"></p>
+      <p class="hint">Ask your administrator for this code. You normally enter it only once on this phone.</p>
+    </div>
+    <button class="main" id="codeBtn">Continue</button>
+  </form>
+
+  <form id="form" novalidate hidden>
+    <fieldset id="fType"><legend>Attendance Type</legend><div class="opts"></div><p class="err"></p></fieldset>
+    <fieldset id="fArea"><legend>Area</legend><div class="opts"></div><p class="err"></p></fieldset>
+    <fieldset id="fProject"><legend>Project</legend><div class="opts"></div><p class="err"></p></fieldset>
+    <div class="field" id="fLocation"><label for="location">Location</label>
+      <input id="location" class="text" maxlength="200" autocomplete="off" placeholder="Site name or address"><p class="err"></p></div>
+    <div class="field" id="fName"><label for="name">Name</label>
+      <input id="name" class="text" maxlength="80" autocomplete="name" placeholder="Full name"><p class="err"></p></div>
+    <div class="field" id="fPersonnel"><label for="personnel">Number of Site Personnel</label>
+      <input id="personnel" class="text" inputmode="numeric" autocomplete="off" placeholder="Your team only, for example 12"><p class="err"></p></div>
+    <div class="field" id="fPhoto"><label>Site Photo</label>
+      <img id="shot" alt="Site photo with date, time and location" hidden>
+      <button type="button" id="take">Take Site Photo</button>
+      <p class="err" role="alert"></p>
+      <p class="hint">Your photo, name and location are used only for CCS attendance records. Location is read only while you take the photo.</p></div>
+    <p id="status" role="status" class="hint"></p>
+    <button class="main" id="submit">Submit Attendance</button>
+    <button type="button" id="restart" style="margin-top:10px" hidden>Start over</button>
+  </form>
+
+  <section id="done" hidden>
+    <div class="tick" aria-hidden="true">✓</div>
+    <h2 id="doneTitle" tabindex="-1">Attendance saved</h2>
+    <dl id="doneList"></dl>
+    <button type="button" id="again">New attendance</button>
+  </section>
+</main>
+
+<div id="cam" role="dialog" aria-label="Camera" hidden>
+  <video id="video" playsinline muted autoplay></video>
+  <div id="camBar">
+    <p id="gpsText" role="status"></p>
+    <button type="button" class="main" id="capture" disabled>Capture</button>
+    <button type="button" id="cancel" style="margin-top:10px">Cancel</button>
+  </div>
+</div>
+
+<script src="config.js"></script>
+<script>
+(function(){
+"use strict";
+var $=function(id){return document.getElementById(id)};
+var cfg={areas:["Abu Dhabi","Al Ain"],projects:["101H-cable","101H-civil","E75","MCC"],maxAccuracy:250,codeRequired:true};
+var TYPES=["Check-in","Check-out"];
+var code="",shot=null,stream=null,watchId=null,fix=null,gpsTimer=null,busy=false,locked=false,tries=0,camOpen=0;
+var store={get:function(k){try{return localStorage.getItem(k)||""}catch(e){return ""}},set:function(k,v){try{v?localStorage.setItem(k,v):localStorage.removeItem(k)}catch(e){}}};
+
+/* ---------- server ---------- */
+function api(body,ms){
+  var c=new AbortController(),t=setTimeout(function(){c.abort()},ms||30000);
+  // text/plain avoids a CORS pre-flight, which Apps Script does not answer
+  return fetch(window.CCS_API_URL,{method:"POST",headers:{"Content-Type":"text/plain;charset=utf-8"},body:JSON.stringify(body),signal:c.signal})
+    .then(function(r){return r.json()})
+    .then(function(j){if(!j.ok){var e=new Error(j.message);e.code=j.code;throw e}return j},
+      function(){var e=new Error("No answer from the server. Check your internet connection.");e.code="NETWORK";throw e})
+    .finally(function(){clearTimeout(t)});
+}
+
+/* ---------- form ---------- */
+function options(box,name,items){
+  var wrap=$(box).querySelector(".opts"),old=val(name);
+  wrap.textContent="";
+  items.forEach(function(x){
+    var l=document.createElement("label"),i=document.createElement("input"),s=document.createElement("span");
+    i.type="radio";i.name=name;i.value=x;i.checked=x===old;s.textContent=x;
+    l.append(i,s);wrap.append(l);
+  });
+}
+function val(name){var i=document.querySelector('input[name="'+name+'"]:checked');return i?i.value:""}
+function clean(id){return $(id).value.replace(/\s+/g," ").trim()}
+function err(box,msg){$(box).querySelector(".err").textContent=msg||""}
+function fields(){return{type:val("type"),area:val("area"),project:val("project"),location:clean("location"),name:clean("name")}}
+function check(withPhoto){
+  var f=fields(),bad=[];
+  function t(box,ok,msg){err(box,ok?"":msg);if(!ok)bad.push(box)}
+  t("fType",f.type,"Choose Check-in or Check-out.");
+  t("fArea",f.area,"Choose an area.");
+  t("fProject",f.project,"Choose a project.");
+  t("fLocation",f.location,"Enter the site location.");
+  t("fName",f.name,"Enter your full name.");
+  t("fPersonnel",/^[1-9][0-9]{0,3}$/.test($("personnel").value.trim()),"Enter a whole number of 1 or more.");
+  if(withPhoto)t("fPhoto",shot,"Take a site photo.");
+  if(bad.length){$(bad[0]).scrollIntoView({behavior:"smooth",block:"center"});return false}
+  return true;
+}
+function dropShot(msg){
+  shot=null;$("shot").hidden=true;$("shot").removeAttribute("src");$("take").textContent="Take Site Photo";
+  err("fPhoto",msg||"");
+}
+function setBusy(b,msg){
+  busy=b;$("status").textContent=msg||"";
+  $("submit").disabled=b;$("take").disabled=b||locked;$("restart").disabled=b;
+  $("form").querySelectorAll("input").forEach(function(i){i.disabled=b||locked});
+}
+$("form").addEventListener("input",function(e){
+  var box=e.target.closest("fieldset,.field");if(box)err(box.id,"");
+  // every field except the head count is printed on the photo
+  if(shot&&e.target.id!=="personnel")dropShot("You changed a detail that is printed on the photo. Please take the photo again.");
+});
+
+/* ---------- camera and GPS ---------- */
+var HELP=" Open your phone settings, allow it for this browser, then reload this page.";
+function closeCam(){
+  camOpen++;
+  if(stream)stream.getTracks().forEach(function(t){t.stop()});
+  stream=null;$("video").srcObject=null;
+  if(watchId!==null)navigator.geolocation.clearWatch(watchId);
+  watchId=null;clearInterval(gpsTimer);$("cam").hidden=true;
+}
+function camFail(msg){closeCam();err("fPhoto",msg);$("fPhoto").scrollIntoView({block:"center"})}
+function gpsState(){
+  var fresh=fix&&Date.now()-fix.timestamp<=90000,good=fresh&&fix.coords.accuracy<=cfg.maxAccuracy;
+  $("gpsText").textContent=good?"GPS ready (accuracy "+Math.round(fix.coords.accuracy)+" m)":
+    fresh?"GPS accuracy is "+Math.round(fix.coords.accuracy)+" m, but "+cfg.maxAccuracy+" m or better is needed. Move to an open area.":"Finding your location. Please wait.";
+  $("capture").disabled=!(good&&$("video").videoWidth);
+}
+function openCam(){
+  if(busy||locked||!check(false))return;
+  if(!window.isSecureContext||!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia||!navigator.geolocation){
+    err("fPhoto","This browser cannot use the camera or location. Open this link in Safari or Chrome.");return;
+  }
+  err("fPhoto","");fix=null;$("cam").hidden=false;$("capture").disabled=true;
+  var me=++camOpen;gpsState();gpsTimer=setInterval(gpsState,500);
+  watchId=navigator.geolocation.watchPosition(function(p){
+    if(!fix||p.coords.accuracy<=fix.coords.accuracy||Date.now()-fix.timestamp>20000)fix=p;
+    gpsState();
+  },function(e){
+    if(e.code===1)camFail("Location permission is off."+HELP);
+  },{enableHighAccuracy:true,maximumAge:0,timeout:30000});
+  navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:{ideal:"environment"},width:{ideal:1920},height:{ideal:1080}}})
+  .then(function(s){
+    if(me!==camOpen){s.getTracks().forEach(function(t){t.stop()});return}
+    stream=s;var v=$("video");v.srcObject=s;return v.play();
+  }).catch(function(e){
+    if(me!==camOpen)return;
+    camFail(e.name==="NotAllowedError"?"Camera permission is off."+HELP:
+      e.name==="NotFoundError"?"No camera was found on this device.":"The camera could not start. Close other apps that use the camera and try again.");
+  });
+}
+function capture(){
+  gpsState();if($("capture").disabled)return;
+  var v=$("video"),k=Math.min(1,1600/Math.max(v.videoWidth,v.videoHeight));
+  var c=document.createElement("canvas");c.width=Math.round(v.videoWidth*k);c.height=Math.round(v.videoHeight*k);
+  c.getContext("2d").drawImage(v,0,0,c.width,c.height);
+  var g={lat:fix.coords.latitude,lng:fix.coords.longitude,accuracy:fix.coords.accuracy,ageMs:Math.max(0,Date.now()-fix.timestamp)};
+  closeCam();
+  if(Math.max(c.width,c.height)<640||!hasDetail(c)){dropShot("The photo is too dark or unclear. Please take it again.");return}
+  dropShot();setBusy(true,"Getting the official UAE time…");
+  api(Object.assign({action:"stamp",code:code,gps:g},fields())).then(function(r){
+    watermark(c,r);
+    return toJpeg(c).then(function(b){return readB64(b).then(function(b64){
+      shot={token:r.token,b64:b64};
+      $("shot").src="data:image/jpeg;base64,"+b64;$("shot").hidden=false;$("take").textContent="Retake";
+      setBusy(false,"Check the photo, then submit.");
+    })});
+  }).catch(function(e){
+    setBusy(false);
+    if(e.code==="CODE"){askCode(e.message);return}
+    dropShot(e.message+" Then take the photo again.");
+  });
+}
+function hasDetail(c){
+  var s=document.createElement("canvas");s.width=s.height=32;
+  var x=s.getContext("2d");x.drawImage(c,0,0,32,32);
+  var d=x.getImageData(0,0,32,32).data,n=1024,sum=0,sq=0;
+  for(var i=0;i<d.length;i+=4){var l=.3*d[i]+.59*d[i+1]+.11*d[i+2];sum+=l;sq+=l*l}
+  var m=sum/n;return m>8&&Math.sqrt(Math.max(0,sq/n-m*m))>3;
+}
+function watermark(c,r){
+  var x=c.getContext("2d"),p=r.record,size=Math.max(18,Math.round(Math.min(c.width,c.height)*.028));
+  var pad=Math.round(size*.7),max=c.width-pad*4,font="600 "+size+"px Arial,'Noto Sans','PingFang SC',sans-serif";
+  x.font=font;x.textBaseline="top";
+  var lines=[];
+  ["CCS SITE ATTENDANCE","Date / Time (UAE): "+r.date+" "+r.time,"Attendance: "+p.type,"Area: "+p.area,"Project: "+p.project,"Location: "+p.location,
+   "GPS: "+p.lat.toFixed(6)+", "+p.lng.toFixed(6)+" | Accuracy: "+p.acc+" m","Name: "+p.name].forEach(function(t){
+    var cur="";
+    (t.match(/\S+\s*/g)||[]).forEach(function(w){
+      if(x.measureText(cur+w).width<=max){cur+=w;return}
+      if(cur)lines.push(cur);cur="";
+      Array.from(w).forEach(function(ch){if(x.measureText(cur+ch).width>max){lines.push(cur);cur=""}cur+=ch});
+    });
+    if(cur)lines.push(cur);
+  });
+  var lh=Math.round(size*1.32),w=Math.max.apply(null,lines.map(function(l){return x.measureText(l).width}))+pad*2,h=lines.length*lh+pad*2;
+  var y=c.height-h-pad;
+  x.fillStyle="rgba(0,0,0,.62)";x.fillRect(pad,y,w,h);
+  lines.forEach(function(l,i){x.fillStyle=i?"#fff":"#ffd34d";x.fillText(l,pad*2,y+pad+i*lh)});
+}
+function toJpeg(c){
+  var q=.88;
+  return new Promise(function(ok,no){(function go(){c.toBlob(function(b){
+    if(!b)return no(new Error("The photo could not be processed."));
+    if(b.size>500000&&q>.5){q-=.08;go()}else ok(b);
+  },"image/jpeg",q)})()});
+}
+function readB64(b){return new Promise(function(ok,no){var r=new FileReader();r.onload=function(){ok(r.result.split(",")[1])};r.onerror=no;r.readAsDataURL(b)})}
+
+/* ---------- submit ---------- */
+function submit(e){
+  e.preventDefault();
+  if(busy||!check(true))return;
+  setBusy(true,"Uploading the photo and saving. Please keep this page open.");
+  api({action:"submit",token:shot.token,personnel:$("personnel").value.trim(),photo:shot.b64},90000).then(function(r){
+    var list=$("doneList");list.textContent="";
+    [["Attendance",r.type],["Project",r.project],["Date (UAE)",r.date],["Time (UAE)",r.time]].forEach(function(a){
+      var d=document.createElement("div"),t=document.createElement("dt"),v=document.createElement("dd");
+      t.textContent=a[0];v.textContent=a[1];d.append(t,v);list.append(d);
+    });
+    locked=false;reset();$("form").hidden=true;$("done").hidden=false;window.scrollTo(0,0);$("doneTitle").focus();
+  }).catch(function(x){
+    // Unknown result: keep the same photo and ID so that Retry can never create a second record.
+    var unknown=x.code==="NETWORK"||x.code==="SERVER"||!x.code;
+    locked=unknown;tries=unknown?tries+1:0;
+    setBusy(false);
+    $("submit").textContent=unknown?"Retry":"Submit Attendance";
+    $("restart").hidden=!(unknown&&tries>=3);
+    if(x.code==="EXPIRED"||x.code==="SESSION"||x.code==="PHOTO")dropShot(x.message);
+    else err("fPhoto","Not confirmed: "+x.message+(unknown?" Tap Retry. It will not create a duplicate.":""));
+  });
+}
+function reset(){
+  locked=false;tries=0;$("form").reset();dropShot();setBusy(false);
+  $("submit").textContent="Submit Attendance";$("restart").hidden=true;
+}
+
+/* ---------- access code and start ---------- */
+function askCode(msg){code="";store.set("ccs_code","");$("form").hidden=true;$("gate").hidden=false;$("codeErr").textContent=msg||""}
+function showForm(){$("gate").hidden=true;$("form").hidden=false}
+$("gate").addEventListener("submit",function(e){
+  e.preventDefault();var c=$("code").value.trim();
+  if(!c){$("codeErr").textContent="Enter the access code.";return}
+  $("codeBtn").disabled=true;$("codeErr").textContent="";
+  api({action:"verify",code:c}).then(function(){code=c;store.set("ccs_code",c);showForm()})
+    .catch(function(x){$("codeErr").textContent=x.message}).finally(function(){$("codeBtn").disabled=false});
+});
+$("form").addEventListener("submit",submit);
+$("take").addEventListener("click",openCam);
+$("capture").addEventListener("click",capture);
+$("cancel").addEventListener("click",closeCam);
+$("restart").addEventListener("click",function(){if(confirm("The last attendance may already be saved. Check with your administrator before you submit it again. Start over?"))reset()});
+$("again").addEventListener("click",function(){$("done").hidden=true;$("form").hidden=false;window.scrollTo(0,0)});
+document.addEventListener("visibilitychange",function(){if(document.hidden&&!$("cam").hidden)closeCam()});
+
+function banner(t){$("banner").textContent=t;$("banner").hidden=false}
+function draw(){options("fType","type",TYPES);options("fArea","area",cfg.areas);options("fProject","project",cfg.projects)}
+draw();
+if(/MicroMessenger|FBAN|FBAV|Instagram/i.test(navigator.userAgent))banner("Please open this link in Safari or Chrome. The camera or location may not work inside this app.");
+if(!window.CCS_API_URL){banner("This page is not connected to the attendance server yet.");return}
+code=store.get("ccs_code");
+if(code)showForm();
+api({action:"config"}).then(function(r){
+  cfg=r;draw();
+  if(!r.codeRequired||code)showForm();else askCode();
+}).catch(function(e){if(!code)askCode();banner(e.message+" Reload the page to try again.")});
+})();
+</script>
+</body>
+</html>
