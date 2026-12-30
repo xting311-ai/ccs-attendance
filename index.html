@@ -298,12 +298,12 @@ function watermark(c,r,personnel,big){
   var x=c.getContext("2d"),p=r.record,size=Math.max(18,Math.round(Math.min(c.width,c.height)*(big?.038:.028)));
   var pad=Math.round(size*.7),max=c.width-pad*4,font="600 "+size+"px Arial,'Noto Sans','PingFang SC',sans-serif";
   x.font=font;x.textBaseline="top";
-  var lines=wrap(x,["CCS SITE ATTENDANCE","Date / Time (UAE): "+r.date+" "+r.time,"Attendance: "+p.type,"Area: "+p.area,"Project: "+p.project,"Location: "+p.location].concat(
+  var lines=wrap(x,["Date / Time (UAE): "+r.date+" "+r.time,"Attendance: "+p.type,"Area: "+p.area,"Project: "+p.project,"Location: "+p.location].concat(
    typeof p.lat==="number"?["GPS: "+p.lat.toFixed(6)+", "+p.lng.toFixed(6)+" | Accuracy: "+p.acc+" m"]:[],["Team leader/Foreman: "+p.name],personnel?["Site Personnel: "+personnel]:[]),max);
   var lh=Math.round(size*1.32),w=Math.max.apply(null,lines.map(function(l){return x.measureText(l).width}))+pad*2,h=lines.length*lh+pad*2;
   var y=c.height-h-pad;
-  x.fillStyle="rgba(0,0,0,.62)";x.fillRect(pad,y,w,h);
-  lines.forEach(function(l,i){x.fillStyle=i?"#fff":"#ffd34d";x.fillText(l,pad*2,y+pad+i*lh)});
+  x.fillStyle="rgba(0,0,0,.62)";x.fillRect(pad,y,w,h);x.fillStyle="#fff";
+  lines.forEach(function(l,i){x.fillText(l,pad*2,y+pad+i*lh)});
 }
 function toJpeg(c,limit){
   var q=.88;limit=limit||500000;
