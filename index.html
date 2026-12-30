@@ -124,7 +124,7 @@ button.link{border:0;background:none;text-decoration:underline;min-height:44px;f
 (function(){
 "use strict";
 var $=function(id){return document.getElementById(id)};
-var cfg={areas:["Abu Dhabi","Al Ain","Fujairah"],projects:["101H-cable","101H-civil","E75","MCC","AL FAHJAN"],maxAccuracy:250,gpsRequired:false,codeRequired:true};
+var cfg={areas:["Abu Dhabi","Al Ain","Fujairah"],projects:["101H-CABLE","101H-CIVIL","E75","MCC","AL FAHJAN"],maxAccuracy:250,gpsRequired:false,codeRequired:true};
 var TYPES=["Check-in","Check-out"];
 var code="",shots=[null,null],slot=0,stream=null,watchId=null,fix=null,gpsTimer=null,busy=false,locked=false,tries=0,camOpen=0,last=null;
 var store={get:function(k){try{return localStorage.getItem(k)||""}catch(e){return ""}},set:function(k,v){try{v?localStorage.setItem(k,v):localStorage.removeItem(k)}catch(e){}}};
