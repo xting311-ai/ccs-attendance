@@ -79,7 +79,7 @@ button.link{border:0;background:none;text-decoration:underline;min-height:44px;f
     <div class="field" id="fLocation"><label for="location">Location</label>
       <input id="location" class="text" maxlength="200" autocomplete="off" placeholder="Site name or address"><p class="err"></p></div>
     <div class="pair">
-    <div class="field" id="fName"><label for="name">Team leader/Foreman</label>
+    <div class="field" id="fName"><label for="name">Reporter</label>
       <input id="name" class="text" maxlength="80" autocomplete="name" placeholder="Full name"><p class="err"></p></div>
     <div class="field" id="fPersonnel"><label for="personnel">Number of Site Personnel</label>
       <input id="personnel" class="text" inputmode="numeric" pattern="[0-9]*" maxlength="4" autocomplete="off" placeholder="e.g. 12"><p class="err"></p></div>
@@ -182,8 +182,8 @@ function setBusy(b,msg){
 }
 $("form").addEventListener("input",function(e){
   var box=e.target.closest("fieldset,.field");if(box)err(box.id,"");
-  // every field except the head count is printed on the photo
-  if((shots[0]||shots[1])&&e.target.id!=="personnel")dropShots("You changed a detail that is printed on the photo. Please take the photo again.");
+  // every field is printed on the photo
+  if(shots[0]||shots[1])dropShots("You changed a detail that is printed on the photo. Please take the photo again.");
 });
 
 // Head count: digits only. Arabic and full-width digits become 0-9; everything else is removed.
@@ -245,14 +245,14 @@ function capture(){
   var v=$("video"),k=Math.min(1,1600/Math.max(v.videoWidth,v.videoHeight));
   var c=document.createElement("canvas");c.width=Math.round(v.videoWidth*k);c.height=Math.round(v.videoHeight*k);
   c.getContext("2d").drawImage(v,0,0,c.width,c.height);
-  var i=slot,g=null;
+  var i=slot,g=null,people=$("personnel").value.trim();
   if(cfg.gpsRequired)g={lat:fix.coords.latitude,lng:fix.coords.longitude,accuracy:fix.coords.accuracy,ageMs:Math.max(0,Date.now()-fix.timestamp)};
   closeCam();
   if(Math.max(c.width,c.height)<640||!hasDetail(c)){err("fPhoto","The photo is too dark or unclear. Please take it again.");return}
   setShot(i,null);err("fPhoto","");setBusy(true,"Getting the official UAE time…");
   api(Object.assign({action:"stamp",code:code,gps:g},fields())).then(function(r){
     var plain=document.createElement("canvas");plain.width=c.width;plain.height=c.height;plain.getContext("2d").drawImage(c,0,0);
-    watermark(c,r);
+    watermark(c,r,people);
     return toJpeg(c).then(function(b){return readB64(b).then(function(b64){
       setShot(i,{token:r.token,b64:b64,blob:b,plain:plain,date:r.date,time:r.time,record:r.record});
       setBusy(false,shots[1]?"Check both photos, then submit.":"Check the photo, then submit. You can add one more photo.");
@@ -299,7 +299,7 @@ function watermark(c,r,personnel,big){
   var pad=Math.round(size*.7),max=c.width-pad*4,font="600 "+size+"px Arial,'Noto Sans','PingFang SC',sans-serif";
   x.font=font;x.textBaseline="top";
   var lines=wrap(x,["Date (UAE): "+r.date+" "+r.time,"Attendance: "+p.type,"Area: "+p.area,"Project: "+p.project,"Location: "+p.location].concat(
-   typeof p.lat==="number"?["GPS: "+p.lat.toFixed(6)+", "+p.lng.toFixed(6)+" | Accuracy: "+p.acc+" m"]:[],["Team leader/Foreman: "+p.name],personnel?["Site Personnel: "+personnel]:[]),max);
+   typeof p.lat==="number"?["GPS: "+p.lat.toFixed(6)+", "+p.lng.toFixed(6)+" | Accuracy: "+p.acc+" m"]:[],["Reporter: "+p.name],personnel?["Site Personnel: "+personnel]:[]),max);
   var lh=Math.round(size*1.32),w=Math.max.apply(null,lines.map(function(l){return x.measureText(l).width}))+pad*2,h=lines.length*lh+pad*2;
   var y=c.height-h-pad;
   x.fillStyle="rgba(0,0,0,.62)";x.fillRect(pad,y,w,h);x.fillStyle="#fff";
@@ -360,7 +360,7 @@ var SHARE_HINT="Choose WhatsApp, then your group. Your attendance is already sav
 function shareData(r,list,personnel){
   var p=list[0].record,name="CCS_"+(r.date.split("/").reverse().join("")+"_"+r.time+"_"+r.project+"_"+r.type).replace(/[^\w-]/g,"");
   return{text:["*CCS SITE ATTENDANCE*","Attendance: "+r.type,"Date / Time (UAE): "+r.date+" "+r.time,"Project: "+r.project,"Area: "+p.area,
-    "Location: "+p.location,"Team leader/Foreman: "+p.name,"Site Personnel: "+personnel].concat(typeof p.lat==="number"?["GPS: "+p.lat.toFixed(6)+", "+p.lng.toFixed(6)+" ("+p.acc+" m)"]:[]).join("\n"),
+    "Location: "+p.location,"Reporter: "+p.name,"Site Personnel: "+personnel].concat(typeof p.lat==="number"?["GPS: "+p.lat.toFixed(6)+", "+p.lng.toFixed(6)+" ("+p.acc+" m)"]:[]).join("\n"),
     files:list.map(function(s,i){return new File([s.blob],name+"_Photo"+(i+1)+".jpg",{type:"image/jpeg"})})};
 }
 function share(){
