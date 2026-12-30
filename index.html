@@ -17,6 +17,11 @@ fieldset,.field{border:0;margin:0 0 20px;padding:0;min-width:0}
 legend,.field>label{display:block;font-weight:650;margin-bottom:8px;padding:0}
 .opts{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 .opts label{position:relative;display:flex}
+.opts.three{grid-template-columns:repeat(3,1fr);gap:8px}
+.opts.three span{font-size:15px;padding:8px 4px;overflow-wrap:normal}
+.opts.three input:checked+span::before{position:absolute;top:2px;right:7px;font-size:13px}
+.pair{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.pair .field>label{min-height:2.7em;line-height:1.35;display:flex;align-items:flex-end}
 .opts input{position:absolute;opacity:0;inset:0;width:100%;height:100%;margin:0}
 .opts span{flex:1;min-height:54px;display:flex;align-items:center;justify-content:center;gap:8px;text-align:center;border:2px solid var(--line);border-radius:10px;background:var(--card);font-weight:600;padding:8px;overflow-wrap:anywhere}
 .opts input:checked+span{border-color:var(--navy);background:var(--navy);color:#fff}
@@ -64,14 +69,16 @@ button:disabled{opacity:.5;cursor:default}
 
   <form id="form" novalidate hidden>
     <fieldset id="fType"><legend>Attendance Type</legend><div class="opts"></div><p class="err"></p></fieldset>
-    <fieldset id="fArea"><legend>Area</legend><div class="opts"></div><p class="err"></p></fieldset>
-    <fieldset id="fProject"><legend>Project</legend><div class="opts"></div><p class="err"></p></fieldset>
+    <fieldset id="fArea"><legend>Area</legend><div class="opts three"></div><p class="err"></p></fieldset>
+    <fieldset id="fProject"><legend>Project</legend><div class="opts three"></div><p class="err"></p></fieldset>
     <div class="field" id="fLocation"><label for="location">Location</label>
       <input id="location" class="text" maxlength="200" autocomplete="off" placeholder="Site name or address"><p class="err"></p></div>
-    <div class="field" id="fName"><label for="name">Name</label>
+    <div class="pair">
+    <div class="field" id="fName"><label for="name">Team leader/Foreman</label>
       <input id="name" class="text" maxlength="80" autocomplete="name" placeholder="Full name"><p class="err"></p></div>
     <div class="field" id="fPersonnel"><label for="personnel">Number of Site Personnel</label>
-      <input id="personnel" class="text" inputmode="numeric" autocomplete="off" placeholder="Your team only, for example 12"><p class="err"></p></div>
+      <input id="personnel" class="text" inputmode="numeric" autocomplete="off" placeholder="e.g. 12"><p class="err"></p></div>
+    </div>
     <div class="field" id="fPhoto"><label>Site Photo</label>
       <img id="shot" alt="Site photo with date, time and location" hidden>
       <button type="button" id="take">Take Site Photo</button>
@@ -107,7 +114,7 @@ button:disabled{opacity:.5;cursor:default}
 (function(){
 "use strict";
 var $=function(id){return document.getElementById(id)};
-var cfg={areas:["Abu Dhabi","Al Ain"],projects:["101H-cable","101H-civil","E75","MCC"],maxAccuracy:250,codeRequired:true};
+var cfg={areas:["Abu Dhabi","Al Ain","Fujairah"],projects:["101H-cable","101H-civil","E75","MCC","AL FAHJAN"],maxAccuracy:250,codeRequired:true};
 var TYPES=["Check-in","Check-out"];
 var code="",shot=null,stream=null,watchId=null,fix=null,gpsTimer=null,busy=false,locked=false,tries=0,camOpen=0,last=null;
 var store={get:function(k){try{return localStorage.getItem(k)||""}catch(e){return ""}},set:function(k,v){try{v?localStorage.setItem(k,v):localStorage.removeItem(k)}catch(e){}}};
@@ -144,7 +151,7 @@ function check(withPhoto){
   t("fArea",f.area,"Choose an area.");
   t("fProject",f.project,"Choose a project.");
   t("fLocation",f.location,"Enter the site location.");
-  t("fName",f.name,"Enter your full name.");
+  t("fName",f.name,"Enter the full name.");
   t("fPersonnel",/^[1-9][0-9]{0,3}$/.test($("personnel").value.trim()),"Enter a whole number of 1 or more.");
   if(withPhoto)t("fPhoto",shot,"Take a site photo.");
   if(bad.length){$(bad[0]).scrollIntoView({behavior:"smooth",block:"center"});return false}
@@ -239,7 +246,7 @@ function watermark(c,r){
   x.font=font;x.textBaseline="top";
   var lines=[];
   ["CCS SITE ATTENDANCE","Date / Time (UAE): "+r.date+" "+r.time,"Attendance: "+p.type,"Area: "+p.area,"Project: "+p.project,"Location: "+p.location,
-   "GPS: "+p.lat.toFixed(6)+", "+p.lng.toFixed(6)+" | Accuracy: "+p.acc+" m","Name: "+p.name].forEach(function(t){
+   "GPS: "+p.lat.toFixed(6)+", "+p.lng.toFixed(6)+" | Accuracy: "+p.acc+" m","Team leader/Foreman: "+p.name].forEach(function(t){
     var cur="";
     (t.match(/\S+\s*/g)||[]).forEach(function(w){
       if(x.measureText(cur+w).width<=max){cur+=w;return}
@@ -297,7 +304,7 @@ var SHARE_HINT="Choose WhatsApp, then your group. Your attendance is already sav
 function shareData(r,s,personnel){
   var p=s.record;
   return{text:["*CCS SITE ATTENDANCE*","Attendance: "+r.type,"Date / Time (UAE): "+r.date+" "+r.time,"Project: "+r.project,"Area: "+p.area,
-    "Location: "+p.location,"Name: "+p.name,"Site Personnel: "+personnel,"GPS: "+p.lat.toFixed(6)+", "+p.lng.toFixed(6)+" ("+p.acc+" m)"].join("\n"),
+    "Location: "+p.location,"Team leader/Foreman: "+p.name,"Site Personnel: "+personnel,"GPS: "+p.lat.toFixed(6)+", "+p.lng.toFixed(6)+" ("+p.acc+" m)"].join("\n"),
     file:new File([s.blob],"CCS_"+(r.date.split("/").reverse().join("")+"_"+r.time+"_"+r.project+"_"+r.type).replace(/[^\w-]/g,"")+".jpg",{type:"image/jpeg"})};
 }
 function share(){
