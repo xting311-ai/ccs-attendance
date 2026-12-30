@@ -57,6 +57,8 @@ button:disabled{opacity:.5;cursor:default}
 <main>
   <div id="banner" class="note bad" role="alert" hidden></div>
 
+  <p id="checking" role="status" hidden>Checking your access code…</p>
+
   <form id="gate" hidden novalidate>
     <div class="field">
       <label for="code">Team access code</label>
@@ -360,12 +362,15 @@ function draw(){options("fType","type",TYPES);options("fArea","area",cfg.areas);
 draw();
 if(/MicroMessenger|FBAN|FBAV|Instagram/i.test(navigator.userAgent))banner("Please open this link in Safari or Chrome. The camera or location may not work inside this app.");
 if(!window.CCS_API_URL){banner("This page is not connected to the attendance server yet.");return}
-code=store.get("ccs_code");
-if(code)showForm();
-api({action:"config"}).then(function(r){
-  cfg=r;draw();
-  if(!r.codeRequired||code)showForm();else askCode();
-}).catch(function(e){if(!code)askCode();banner(e.message+" Reload the page to try again.")});
+api({action:"config"}).then(function(r){cfg=r;draw();if(!r.codeRequired){$("checking").hidden=true;showForm()}},function(){});
+var saved=store.get("ccs_code");
+if(!saved){askCode();return}
+// A remembered code is checked every time, so a cancelled code never opens the form.
+$("checking").hidden=false;
+api({action:"verify",code:saved}).then(function(){code=saved;showForm()}).catch(function(e){
+  if(e.code==="CODE")askCode("Your saved access code is no longer valid. Enter the new code.");
+  else{askCode();$("code").value=saved;$("codeErr").textContent=e.message+" Then tap Continue."; store.set("ccs_code",saved)}
+}).finally(function(){$("checking").hidden=true});
 })();
 </script>
 </body>
