@@ -251,10 +251,9 @@ function capture(){
   if(Math.max(c.width,c.height)<640||!hasDetail(c)){err("fPhoto","The photo is too dark or unclear. Please take it again.");return}
   setShot(i,null);err("fPhoto","");setBusy(true,"Getting the official UAE time…");
   api(Object.assign({action:"stamp",code:code,gps:g},fields())).then(function(r){
-    var plain=document.createElement("canvas");plain.width=c.width;plain.height=c.height;plain.getContext("2d").drawImage(c,0,0);
     watermark(c,r,people);
     return toJpeg(c).then(function(b){return readB64(b).then(function(b64){
-      setShot(i,{token:r.token,b64:b64,blob:b,plain:plain,date:r.date,time:r.time,record:r.record});
+      setShot(i,{token:r.token,b64:b64,blob:b,canvas:c,record:r.record});
       setBusy(false,shots[1]?"Check both photos, then submit.":"Check the photo, then submit. You can add one more photo.");
     })});
   }).catch(function(e){
@@ -294,8 +293,8 @@ function merge(a,b){
   x.drawImage(b,wide?0:w1+gap,wide?h1+gap:0,Math.round(b.width*k2),Math.round(b.height*k2));
   return c;
 }
-function watermark(c,r,personnel,big){
-  var x=c.getContext("2d"),p=r.record,size=Math.max(18,Math.round(Math.min(c.width,c.height)*(big?.038:.028)));
+function watermark(c,r,personnel){
+  var x=c.getContext("2d"),p=r.record,size=Math.max(18,Math.round(Math.min(c.width,c.height)*.028));
   var pad=Math.round(size*.7),max=c.width-pad*4,font="600 "+size+"px Arial,'Noto Sans','PingFang SC',sans-serif";
   x.font=font;x.textBaseline="top";
   var lines=wrap(x,["Date (UAE): "+r.date+" "+r.time,"Attendance: "+p.type,"Area: "+p.area,"Project: "+p.project,"Location: "+p.location].concat(
@@ -328,14 +327,11 @@ function submit(e){
       t.textContent=a[0];v.textContent=a[1];d.append(t,v);list.append(d);
     });
     var taken=shots.filter(Boolean),people=$("personnel").value.trim();last=shareData(r,taken,people);
-    // The record is already saved here. If this fails, the saved photos are shared as they are.
+    if(taken.length<2)return;
+    // The record is already saved here. If joining fails, the two photos are shared separately.
     var mine=last;
-    return new Promise(function(ok){
-      // each photo keeps its own watermark and time; larger letters when two photos share one picture
-      taken.forEach(function(s){watermark(s.plain,s,people,taken.length>1)});
-      ok(toJpeg(taken[1]?merge(taken[0].plain,taken[1].plain):taken[0].plain,1500000));
-    })
-      .then(function(b){mine.files=[new File([b],mine.files[0].name.replace("_Photo1",taken[1]?"_Photos":"_Photo1"),{type:"image/jpeg"})]}).catch(function(){});
+    return new Promise(function(ok){ok(toJpeg(merge(taken[0].canvas,taken[1].canvas),1500000))})
+      .then(function(b){mine.files=[new File([b],mine.files[0].name.replace("_Photo1","_Photos"),{type:"image/jpeg"})]}).catch(function(){});
   }).then(function(){
     $("shareMsg").textContent=SHARE_HINT;
     locked=false;reset();$("form").hidden=true;$("done").hidden=false;window.scrollTo(0,0);$("doneTitle").focus();
