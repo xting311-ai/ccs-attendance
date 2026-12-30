@@ -86,7 +86,10 @@ button:disabled{opacity:.5;cursor:default}
     <div class="tick" aria-hidden="true">✓</div>
     <h2 id="doneTitle" tabindex="-1">Attendance saved</h2>
     <dl id="doneList"></dl>
-    <button type="button" id="again">New attendance</button>
+    <button type="button" class="main" id="share">Share to WhatsApp</button>
+    <button type="button" id="copy" style="margin-top:10px">Copy details</button>
+    <p class="hint" id="shareMsg" role="status">Choose WhatsApp, then your group. Your attendance is already saved, even if you do not share it.</p>
+    <button type="button" id="again" style="margin-top:22px">New attendance</button>
   </section>
 </main>
 
@@ -106,7 +109,7 @@ button:disabled{opacity:.5;cursor:default}
 var $=function(id){return document.getElementById(id)};
 var cfg={areas:["Abu Dhabi","Al Ain"],projects:["101H-cable","101H-civil","E75","MCC"],maxAccuracy:250,codeRequired:true};
 var TYPES=["Check-in","Check-out"];
-var code="",shot=null,stream=null,watchId=null,fix=null,gpsTimer=null,busy=false,locked=false,tries=0,camOpen=0;
+var code="",shot=null,stream=null,watchId=null,fix=null,gpsTimer=null,busy=false,locked=false,tries=0,camOpen=0,last=null;
 var store={get:function(k){try{return localStorage.getItem(k)||""}catch(e){return ""}},set:function(k,v){try{v?localStorage.setItem(k,v):localStorage.removeItem(k)}catch(e){}}};
 
 /* ---------- server ---------- */
@@ -213,7 +216,7 @@ function capture(){
   api(Object.assign({action:"stamp",code:code,gps:g},fields())).then(function(r){
     watermark(c,r);
     return toJpeg(c).then(function(b){return readB64(b).then(function(b64){
-      shot={token:r.token,b64:b64};
+      shot={token:r.token,b64:b64,blob:b,record:r.record};
       $("shot").src="data:image/jpeg;base64,"+b64;$("shot").hidden=false;$("take").textContent="Retake";
       setBusy(false,"Check the photo, then submit.");
     })});
@@ -270,6 +273,8 @@ function submit(e){
       var d=document.createElement("div"),t=document.createElement("dt"),v=document.createElement("dd");
       t.textContent=a[0];v.textContent=a[1];d.append(t,v);list.append(d);
     });
+    last=shareData(r,shot,$("personnel").value.trim());
+    $("shareMsg").textContent=SHARE_HINT;
     locked=false;reset();$("form").hidden=true;$("done").hidden=false;window.scrollTo(0,0);$("doneTitle").focus();
   }).catch(function(x){
     // Unknown result: keep the same photo and ID so that Retry can never create a second record.
@@ -287,6 +292,31 @@ function reset(){
   $("submit").textContent="Submit Attendance";$("restart").hidden=true;
 }
 
+/* ---------- share: photo and text stay in memory only, until the next attendance ---------- */
+var SHARE_HINT="Choose WhatsApp, then your group. Your attendance is already saved, even if you do not share it.";
+function shareData(r,s,personnel){
+  var p=s.record;
+  return{text:["*CCS SITE ATTENDANCE*","Attendance: "+r.type,"Date / Time (UAE): "+r.date+" "+r.time,"Project: "+r.project,"Area: "+p.area,
+    "Location: "+p.location,"Name: "+p.name,"Site Personnel: "+personnel,"GPS: "+p.lat.toFixed(6)+", "+p.lng.toFixed(6)+" ("+p.acc+" m)"].join("\n"),
+    file:new File([s.blob],"CCS_"+(r.date.split("/").reverse().join("")+"_"+r.time+"_"+r.project+"_"+r.type).replace(/[^\w-]/g,"")+".jpg",{type:"image/jpeg"})};
+}
+function share(){
+  if(!last)return;
+  var d={files:[last.file],text:last.text};
+  if(navigator.share&&navigator.canShare&&navigator.canShare(d)){
+    navigator.share(d).then(function(){$("shareMsg").textContent="If the details are missing in WhatsApp, tap Copy details and paste them."})
+      .catch(function(e){if(e.name!=="AbortError")$("shareMsg").textContent="Sharing did not start. Please tap Share to WhatsApp again."});
+    return;
+  }
+  $("shareMsg").textContent="This browser cannot share the photo, so only the text is sent. Use Safari or Chrome on your phone to include the photo.";
+  window.open("https://wa.me/?text="+encodeURIComponent(last.text),"_blank","noopener");
+}
+function copyText(){
+  if(!last)return;
+  (navigator.clipboard?navigator.clipboard.writeText(last.text):Promise.reject()).then(function(){$("shareMsg").textContent="Details copied. Paste them in WhatsApp."},
+    function(){$("shareMsg").textContent="Copying is not allowed in this browser."});
+}
+
 /* ---------- access code and start ---------- */
 function askCode(msg){code="";store.set("ccs_code","");$("form").hidden=true;$("gate").hidden=false;$("codeErr").textContent=msg||""}
 function showForm(){$("gate").hidden=true;$("form").hidden=false}
@@ -302,7 +332,9 @@ $("take").addEventListener("click",openCam);
 $("capture").addEventListener("click",capture);
 $("cancel").addEventListener("click",closeCam);
 $("restart").addEventListener("click",function(){if(confirm("The last attendance may already be saved. Check with your administrator before you submit it again. Start over?"))reset()});
-$("again").addEventListener("click",function(){$("done").hidden=true;$("form").hidden=false;window.scrollTo(0,0)});
+$("share").addEventListener("click",share);
+$("copy").addEventListener("click",copyText);
+$("again").addEventListener("click",function(){last=null;$("done").hidden=true;$("form").hidden=false;window.scrollTo(0,0)});
 document.addEventListener("visibilitychange",function(){if(document.hidden&&!$("cam").hidden)closeCam()});
 
 function banner(t){$("banner").textContent=t;$("banner").hidden=false}
