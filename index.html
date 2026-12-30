@@ -251,9 +251,10 @@ function capture(){
   if(Math.max(c.width,c.height)<640||!hasDetail(c)){err("fPhoto","The photo is too dark or unclear. Please take it again.");return}
   setShot(i,null);err("fPhoto","");setBusy(true,"Getting the official UAE time…");
   api(Object.assign({action:"stamp",code:code,gps:g},fields())).then(function(r){
+    var plain=document.createElement("canvas");plain.width=c.width;plain.height=c.height;plain.getContext("2d").drawImage(c,0,0);
     watermark(c,r);
     return toJpeg(c).then(function(b){return readB64(b).then(function(b64){
-      setShot(i,{token:r.token,b64:b64,blob:b,record:r.record});
+      setShot(i,{token:r.token,b64:b64,blob:b,plain:plain,record:r.record});
       setBusy(false,shots[1]?"Check both photos, then submit.":"Check the photo, then submit. You can add one more photo.");
     })});
   }).catch(function(e){
@@ -269,13 +270,9 @@ function hasDetail(c){
   for(var i=0;i<d.length;i+=4){var l=.3*d[i]+.59*d[i+1]+.11*d[i+2];sum+=l;sq+=l*l}
   var m=sum/n;return m>8&&Math.sqrt(Math.max(0,sq/n-m*m))>3;
 }
-function watermark(c,r){
-  var x=c.getContext("2d"),p=r.record,size=Math.max(18,Math.round(Math.min(c.width,c.height)*.028));
-  var pad=Math.round(size*.7),max=c.width-pad*4,font="600 "+size+"px Arial,'Noto Sans','PingFang SC',sans-serif";
-  x.font=font;x.textBaseline="top";
+function wrap(x,texts,max){
   var lines=[];
-  ["CCS SITE ATTENDANCE","Date / Time (UAE): "+r.date+" "+r.time,"Attendance: "+p.type,"Area: "+p.area,"Project: "+p.project,"Location: "+p.location].concat(
-   typeof p.lat==="number"?["GPS: "+p.lat.toFixed(6)+", "+p.lng.toFixed(6)+" | Accuracy: "+p.acc+" m"]:[],["Team leader/Foreman: "+p.name]).forEach(function(t){
+  texts.forEach(function(t){
     var cur="";
     (t.match(/\S+\s*/g)||[]).forEach(function(w){
       if(x.measureText(cur+w).width<=max){cur+=w;return}
@@ -284,16 +281,49 @@ function watermark(c,r){
     });
     if(cur)lines.push(cur);
   });
+  return lines;
+}
+// Sharing only: two photos in one picture with the details once below. The saved photos stay separate.
+function merge(a,b,r,p){
+  var gap=10,wide=a.width>a.height&&b.width>b.height,W,H,k1=1,k2=1;
+  if(wide){W=Math.max(a.width,b.width);k1=W/a.width;k2=W/b.width;H=Math.round(a.height*k1+b.height*k2)+gap}
+  else{H=Math.round(Math.sqrt(a.height*b.height));k1=H/a.height;k2=H/b.height;W=Math.round(a.width*k1+b.width*k2)+gap}
+  var c=document.createElement("canvas"),x=c.getContext("2d"),size=Math.round(W*.026),pad=Math.round(size*.7),lh=Math.round(size*1.32);
+  var font="600 "+size+"px Arial,'Noto Sans','PingFang SC',sans-serif",col=Math.floor((W-pad*3)/2);
+  x.font=font;
+  var rows=[["UAE time: "+r.date+" "+r.time,"Attendance: "+r.type],["Project: "+r.project,"Area: "+p.area],["Location: "+p.location,"Team leader/Foreman: "+p.name]]
+    .map(function(t){return t.map(function(s){return wrap(x,[s],col)})});
+  if(typeof p.lat==="number")rows.push([wrap(x,["GPS: "+p.lat.toFixed(6)+", "+p.lng.toFixed(6)],col),["Accuracy: "+p.acc+" m"]]);
+  var n=1+rows.reduce(function(t,w){return t+Math.max(w[0].length,w[1].length)},0);
+  c.width=W;c.height=H+n*lh+pad*2;
+  x.fillStyle="#1b1f24";x.fillRect(0,0,W,c.height);
+  x.drawImage(a,0,0,Math.round(a.width*k1),Math.round(a.height*k1));
+  if(wide)x.drawImage(b,0,Math.round(a.height*k1)+gap,W,Math.round(b.height*k2));
+  else x.drawImage(b,Math.round(a.width*k1)+gap,0,Math.round(b.width*k2),H);
+  x.font=font;x.textBaseline="top";
+  var y=H+pad;x.fillStyle="#ffd34d";x.fillText("CCS SITE ATTENDANCE",pad,y);y+=lh;x.fillStyle="#fff";
+  rows.forEach(function(w){
+    w.forEach(function(ls,i){ls.forEach(function(l,j){x.fillText(l,pad+i*(col+pad),y+j*lh)})});
+    y+=Math.max(w[0].length,w[1].length)*lh;
+  });
+  return c;
+}
+function watermark(c,r){
+  var x=c.getContext("2d"),p=r.record,size=Math.max(18,Math.round(Math.min(c.width,c.height)*.028));
+  var pad=Math.round(size*.7),max=c.width-pad*4,font="600 "+size+"px Arial,'Noto Sans','PingFang SC',sans-serif";
+  x.font=font;x.textBaseline="top";
+  var lines=wrap(x,["CCS SITE ATTENDANCE","Date / Time (UAE): "+r.date+" "+r.time,"Attendance: "+p.type,"Area: "+p.area,"Project: "+p.project,"Location: "+p.location].concat(
+   typeof p.lat==="number"?["GPS: "+p.lat.toFixed(6)+", "+p.lng.toFixed(6)+" | Accuracy: "+p.acc+" m"]:[],["Team leader/Foreman: "+p.name]),max);
   var lh=Math.round(size*1.32),w=Math.max.apply(null,lines.map(function(l){return x.measureText(l).width}))+pad*2,h=lines.length*lh+pad*2;
   var y=c.height-h-pad;
   x.fillStyle="rgba(0,0,0,.62)";x.fillRect(pad,y,w,h);
   lines.forEach(function(l,i){x.fillStyle=i?"#fff":"#ffd34d";x.fillText(l,pad*2,y+pad+i*lh)});
 }
-function toJpeg(c){
-  var q=.88;
+function toJpeg(c,limit){
+  var q=.88;limit=limit||500000;
   return new Promise(function(ok,no){(function go(){c.toBlob(function(b){
     if(!b)return no(new Error("The photo could not be processed."));
-    if(b.size>500000&&q>.5){q-=.08;go()}else ok(b);
+    if(b.size>limit&&q>.5){q-=.08;go()}else ok(b);
   },"image/jpeg",q)})()});
 }
 function readB64(b){return new Promise(function(ok,no){var r=new FileReader();r.onload=function(){ok(r.result.split(",")[1])};r.onerror=no;r.readAsDataURL(b)})}
@@ -311,7 +341,13 @@ function submit(e){
       var d=document.createElement("div"),t=document.createElement("dt"),v=document.createElement("dd");
       t.textContent=a[0];v.textContent=a[1];d.append(t,v);list.append(d);
     });
-    last=shareData(r,shots.filter(Boolean),$("personnel").value.trim());
+    var taken=shots.filter(Boolean);last=shareData(r,taken,$("personnel").value.trim());
+    if(taken.length<2)return;
+    // The record is already saved here. If joining fails, the two photos are shared separately.
+    var mine=last;
+    return new Promise(function(ok){ok(toJpeg(merge(taken[0].plain,taken[1].plain,r,taken[0].record),1500000))})
+      .then(function(b){mine.files=[new File([b],mine.files[0].name.replace("_Photo1","_Photos"),{type:"image/jpeg"})]}).catch(function(){});
+  }).then(function(){
     $("shareMsg").textContent=SHARE_HINT;
     locked=false;reset();$("form").hidden=true;$("done").hidden=false;window.scrollTo(0,0);$("doneTitle").focus();
   }).catch(function(x){
