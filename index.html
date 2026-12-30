@@ -35,7 +35,10 @@ button{font:inherit;font-weight:700;min-height:54px;border-radius:10px;border:2p
 button.main{background:var(--go);border-color:var(--go);color:#fff}
 button:disabled{opacity:.5;cursor:default}
 .row{display:flex;gap:10px;margin-top:10px}
-#shot{width:100%;display:block;border-radius:10px;border:1px solid var(--line)}
+#second{margin-top:14px}
+#shot+button,#shot2+button{margin-top:10px}
+button.link{border:0;background:none;text-decoration:underline;min-height:44px;font-weight:600;color:var(--mute)}
+#shot,#shot2{width:100%;display:block;border-radius:10px;border:1px solid var(--line)}
 .note{border-radius:10px;padding:12px 14px;margin:0 0 16px;background:#fff4cc;border:1px solid #dfbd4a}
 .note.bad{background:#fdeceb;border-color:#e2a19c}
 #cam{position:fixed;inset:0;background:#000;color:#fff;display:flex;flex-direction:column;z-index:10}
@@ -84,8 +87,13 @@ button:disabled{opacity:.5;cursor:default}
     <div class="field" id="fPhoto"><label>Site Photo</label>
       <img id="shot" alt="Site photo with date, time and location" hidden>
       <button type="button" id="take">Take Site Photo</button>
+      <div id="second" hidden>
+        <img id="shot2" alt="Second site photo" hidden>
+        <button type="button" id="take2">Add second photo (optional)</button>
+        <button type="button" id="remove2" class="link" hidden>Remove second photo</button>
+      </div>
       <p class="err" role="alert"></p>
-      <p class="hint">Your photo, name and location are used only for CCS attendance records. Location is read only while you take the photo.</p></div>
+      <p class="hint" id="privacy"></p></div>
     <p id="status" role="status" class="hint"></p>
     <button class="main" id="submit">Submit Attendance</button>
     <button type="button" id="restart" style="margin-top:10px" hidden>Start over</button>
@@ -116,9 +124,9 @@ button:disabled{opacity:.5;cursor:default}
 (function(){
 "use strict";
 var $=function(id){return document.getElementById(id)};
-var cfg={areas:["Abu Dhabi","Al Ain","Fujairah"],projects:["101H-cable","101H-civil","E75","MCC","AL FAHJAN"],maxAccuracy:250,codeRequired:true};
+var cfg={areas:["Abu Dhabi","Al Ain","Fujairah"],projects:["101H-cable","101H-civil","E75","MCC","AL FAHJAN"],maxAccuracy:250,gpsRequired:false,codeRequired:true};
 var TYPES=["Check-in","Check-out"];
-var code="",shot=null,stream=null,watchId=null,fix=null,gpsTimer=null,busy=false,locked=false,tries=0,camOpen=0,last=null;
+var code="",shots=[null,null],slot=0,stream=null,watchId=null,fix=null,gpsTimer=null,busy=false,locked=false,tries=0,camOpen=0,last=null;
 var store={get:function(k){try{return localStorage.getItem(k)||""}catch(e){return ""}},set:function(k,v){try{v?localStorage.setItem(k,v):localStorage.removeItem(k)}catch(e){}}};
 
 /* ---------- server ---------- */
@@ -155,23 +163,27 @@ function check(withPhoto){
   t("fLocation",f.location,"Enter the site location.");
   t("fName",f.name,"Enter the full name.");
   t("fPersonnel",/^[1-9][0-9]{0,3}$/.test($("personnel").value.trim()),"Enter a whole number of 1 or more.");
-  if(withPhoto)t("fPhoto",shot,"Take a site photo.");
+  if(withPhoto)t("fPhoto",shots[0],"Take a site photo.");
   if(bad.length){$(bad[0]).scrollIntoView({behavior:"smooth",block:"center"});return false}
   return true;
 }
-function dropShot(msg){
-  shot=null;$("shot").hidden=true;$("shot").removeAttribute("src");$("take").textContent="Take Site Photo";
-  err("fPhoto",msg||"");
+function setShot(i,s){
+  shots[i]=s;var img=$(i?"shot2":"shot");
+  img.hidden=!s;if(s)img.src="data:image/jpeg;base64,"+s.b64;else img.removeAttribute("src");
+  $("take").textContent=shots[0]?"Retake":"Take Site Photo";
+  $("take2").textContent=shots[1]?"Retake second photo":"Add second photo (optional)";
+  $("remove2").hidden=!shots[1];$("second").hidden=!(shots[0]||shots[1]);
 }
+function dropShots(msg){setShot(0,null);setShot(1,null);err("fPhoto",msg||"")}
 function setBusy(b,msg){
   busy=b;$("status").textContent=msg||"";
-  $("submit").disabled=b;$("take").disabled=b||locked;$("restart").disabled=b;
+  $("submit").disabled=b;["take","take2","remove2"].forEach(function(id){$(id).disabled=b||locked});$("restart").disabled=b;
   $("form").querySelectorAll("input").forEach(function(i){i.disabled=b||locked});
 }
 $("form").addEventListener("input",function(e){
   var box=e.target.closest("fieldset,.field");if(box)err(box.id,"");
   // every field except the head count is printed on the photo
-  if(shot&&e.target.id!=="personnel")dropShot("You changed a detail that is printed on the photo. Please take the photo again.");
+  if((shots[0]||shots[1])&&e.target.id!=="personnel")dropShots("You changed a detail that is printed on the photo. Please take the photo again.");
 });
 
 // Head count: digits only. Arabic and full-width digits become 0-9; everything else is removed.
@@ -196,19 +208,23 @@ function closeCam(){
 }
 function camFail(msg){closeCam();err("fPhoto",msg);$("fPhoto").scrollIntoView({block:"center"})}
 function gpsState(){
+  if(!cfg.gpsRequired){
+    var ready=!!$("video").videoWidth;$("capture").disabled=!ready;
+    $("gpsText").textContent=ready?"Point at the site, then tap Capture.":"Starting the camera…";return;
+  }
   var fresh=fix&&Date.now()-fix.timestamp<=90000,good=fresh&&fix.coords.accuracy<=cfg.maxAccuracy;
   $("gpsText").textContent=good?"GPS ready (accuracy "+Math.round(fix.coords.accuracy)+" m)":
     fresh?"GPS accuracy is "+Math.round(fix.coords.accuracy)+" m, but "+cfg.maxAccuracy+" m or better is needed. Move to an open area.":"Finding your location. Please wait.";
   $("capture").disabled=!(good&&$("video").videoWidth);
 }
-function openCam(){
+function openCam(i){
   if(busy||locked||!check(false))return;
-  if(!window.isSecureContext||!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia||!navigator.geolocation){
-    err("fPhoto","This browser cannot use the camera or location. Open this link in Safari or Chrome.");return;
+  if(!window.isSecureContext||!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia||(cfg.gpsRequired&&!navigator.geolocation)){
+    err("fPhoto","This browser cannot use the camera. Open this link in Safari or Chrome.");return;
   }
-  err("fPhoto","");fix=null;$("cam").hidden=false;$("capture").disabled=true;
+  slot=i;err("fPhoto","");fix=null;$("cam").hidden=false;$("capture").disabled=true;
   var me=++camOpen;gpsState();gpsTimer=setInterval(gpsState,500);
-  watchId=navigator.geolocation.watchPosition(function(p){
+  if(cfg.gpsRequired)watchId=navigator.geolocation.watchPosition(function(p){
     if(!fix||p.coords.accuracy<=fix.coords.accuracy||Date.now()-fix.timestamp>20000)fix=p;
     gpsState();
   },function(e){
@@ -229,21 +245,21 @@ function capture(){
   var v=$("video"),k=Math.min(1,1600/Math.max(v.videoWidth,v.videoHeight));
   var c=document.createElement("canvas");c.width=Math.round(v.videoWidth*k);c.height=Math.round(v.videoHeight*k);
   c.getContext("2d").drawImage(v,0,0,c.width,c.height);
-  var g={lat:fix.coords.latitude,lng:fix.coords.longitude,accuracy:fix.coords.accuracy,ageMs:Math.max(0,Date.now()-fix.timestamp)};
+  var i=slot,g=null;
+  if(cfg.gpsRequired)g={lat:fix.coords.latitude,lng:fix.coords.longitude,accuracy:fix.coords.accuracy,ageMs:Math.max(0,Date.now()-fix.timestamp)};
   closeCam();
-  if(Math.max(c.width,c.height)<640||!hasDetail(c)){dropShot("The photo is too dark or unclear. Please take it again.");return}
-  dropShot();setBusy(true,"Getting the official UAE time…");
+  if(Math.max(c.width,c.height)<640||!hasDetail(c)){err("fPhoto","The photo is too dark or unclear. Please take it again.");return}
+  setShot(i,null);err("fPhoto","");setBusy(true,"Getting the official UAE time…");
   api(Object.assign({action:"stamp",code:code,gps:g},fields())).then(function(r){
     watermark(c,r);
     return toJpeg(c).then(function(b){return readB64(b).then(function(b64){
-      shot={token:r.token,b64:b64,blob:b,record:r.record};
-      $("shot").src="data:image/jpeg;base64,"+b64;$("shot").hidden=false;$("take").textContent="Retake";
-      setBusy(false,"Check the photo, then submit.");
+      setShot(i,{token:r.token,b64:b64,blob:b,record:r.record});
+      setBusy(false,shots[1]?"Check both photos, then submit.":"Check the photo, then submit. You can add one more photo.");
     })});
   }).catch(function(e){
     setBusy(false);
     if(e.code==="CODE"){askCode(e.message);return}
-    dropShot(e.message+" Then take the photo again.");
+    err("fPhoto",e.message+" Then take the photo again.");
   });
 }
 function hasDetail(c){
@@ -258,8 +274,8 @@ function watermark(c,r){
   var pad=Math.round(size*.7),max=c.width-pad*4,font="600 "+size+"px Arial,'Noto Sans','PingFang SC',sans-serif";
   x.font=font;x.textBaseline="top";
   var lines=[];
-  ["CCS SITE ATTENDANCE","Date / Time (UAE): "+r.date+" "+r.time,"Attendance: "+p.type,"Area: "+p.area,"Project: "+p.project,"Location: "+p.location,
-   "GPS: "+p.lat.toFixed(6)+", "+p.lng.toFixed(6)+" | Accuracy: "+p.acc+" m","Team leader/Foreman: "+p.name].forEach(function(t){
+  ["CCS SITE ATTENDANCE","Date / Time (UAE): "+r.date+" "+r.time,"Attendance: "+p.type,"Area: "+p.area,"Project: "+p.project,"Location: "+p.location].concat(
+   typeof p.lat==="number"?["GPS: "+p.lat.toFixed(6)+", "+p.lng.toFixed(6)+" | Accuracy: "+p.acc+" m"]:[],["Team leader/Foreman: "+p.name]).forEach(function(t){
     var cur="";
     (t.match(/\S+\s*/g)||[]).forEach(function(w){
       if(x.measureText(cur+w).width<=max){cur+=w;return}
@@ -286,14 +302,16 @@ function readB64(b){return new Promise(function(ok,no){var r=new FileReader();r.
 function submit(e){
   e.preventDefault();
   if(busy||!check(true))return;
-  setBusy(true,"Uploading the photo and saving. Please keep this page open.");
-  api({action:"submit",token:shot.token,personnel:$("personnel").value.trim(),photo:shot.b64},90000).then(function(r){
+  setBusy(true,"Uploading and saving. Please keep this page open.");
+  var body={action:"submit",token:shots[0].token,personnel:$("personnel").value.trim(),photo:shots[0].b64};
+  if(shots[1]){body.token2=shots[1].token;body.photo2=shots[1].b64}
+  api(body,120000).then(function(r){
     var list=$("doneList");list.textContent="";
     [["Attendance",r.type],["Project",r.project],["Date (UAE)",r.date],["Time (UAE)",r.time]].forEach(function(a){
       var d=document.createElement("div"),t=document.createElement("dt"),v=document.createElement("dd");
       t.textContent=a[0];v.textContent=a[1];d.append(t,v);list.append(d);
     });
-    last=shareData(r,shot,$("personnel").value.trim());
+    last=shareData(r,shots.filter(Boolean),$("personnel").value.trim());
     $("shareMsg").textContent=SHARE_HINT;
     locked=false;reset();$("form").hidden=true;$("done").hidden=false;window.scrollTo(0,0);$("doneTitle").focus();
   }).catch(function(x){
@@ -303,26 +321,26 @@ function submit(e){
     setBusy(false);
     $("submit").textContent=unknown?"Retry":"Submit Attendance";
     $("restart").hidden=!(unknown&&tries>=3);
-    if(x.code==="EXPIRED"||x.code==="SESSION"||x.code==="PHOTO")dropShot(x.message);
+    if(x.code==="EXPIRED"||x.code==="SESSION"||x.code==="PHOTO")dropShots(x.message);
     else err("fPhoto","Not confirmed: "+x.message+(unknown?" Tap Retry. It will not create a duplicate.":""));
   });
 }
 function reset(){
-  locked=false;tries=0;$("form").reset();dropShot();setBusy(false);
+  locked=false;tries=0;$("form").reset();dropShots();setBusy(false);
   $("submit").textContent="Submit Attendance";$("restart").hidden=true;
 }
 
 /* ---------- share: photo and text stay in memory only, until the next attendance ---------- */
 var SHARE_HINT="Choose WhatsApp, then your group. Your attendance is already saved, even if you do not share it.";
-function shareData(r,s,personnel){
-  var p=s.record;
+function shareData(r,list,personnel){
+  var p=list[0].record,name="CCS_"+(r.date.split("/").reverse().join("")+"_"+r.time+"_"+r.project+"_"+r.type).replace(/[^\w-]/g,"");
   return{text:["*CCS SITE ATTENDANCE*","Attendance: "+r.type,"Date / Time (UAE): "+r.date+" "+r.time,"Project: "+r.project,"Area: "+p.area,
-    "Location: "+p.location,"Team leader/Foreman: "+p.name,"Site Personnel: "+personnel,"GPS: "+p.lat.toFixed(6)+", "+p.lng.toFixed(6)+" ("+p.acc+" m)"].join("\n"),
-    file:new File([s.blob],"CCS_"+(r.date.split("/").reverse().join("")+"_"+r.time+"_"+r.project+"_"+r.type).replace(/[^\w-]/g,"")+".jpg",{type:"image/jpeg"})};
+    "Location: "+p.location,"Team leader/Foreman: "+p.name,"Site Personnel: "+personnel].concat(typeof p.lat==="number"?["GPS: "+p.lat.toFixed(6)+", "+p.lng.toFixed(6)+" ("+p.acc+" m)"]:[]).join("\n"),
+    files:list.map(function(s,i){return new File([s.blob],name+"_Photo"+(i+1)+".jpg",{type:"image/jpeg"})})};
 }
 function share(){
   if(!last)return;
-  var d={files:[last.file],text:last.text};
+  var d={files:last.files,text:last.text};
   if(navigator.share&&navigator.canShare&&navigator.canShare(d)){
     navigator.share(d).then(function(){$("shareMsg").textContent="If the details are missing in WhatsApp, tap Copy details and paste them."})
       .catch(function(e){if(e.name!=="AbortError")$("shareMsg").textContent="Sharing did not start. Please tap Share to WhatsApp again."});
@@ -348,7 +366,9 @@ $("gate").addEventListener("submit",function(e){
     .catch(function(x){$("codeErr").textContent=x.message}).finally(function(){$("codeBtn").disabled=false});
 });
 $("form").addEventListener("submit",submit);
-$("take").addEventListener("click",openCam);
+$("take").addEventListener("click",function(){openCam(0)});
+$("take2").addEventListener("click",function(){openCam(1)});
+$("remove2").addEventListener("click",function(){if(!busy&&!locked)setShot(1,null)});
 $("capture").addEventListener("click",capture);
 $("cancel").addEventListener("click",closeCam);
 $("restart").addEventListener("click",function(){if(confirm("The last attendance may already be saved. Check with your administrator before you submit it again. Start over?"))reset()});
@@ -358,9 +378,10 @@ $("again").addEventListener("click",function(){last=null;$("done").hidden=true;$
 document.addEventListener("visibilitychange",function(){if(document.hidden&&!$("cam").hidden)closeCam()});
 
 function banner(t){$("banner").textContent=t;$("banner").hidden=false}
-function draw(){options("fType","type",TYPES);options("fArea","area",cfg.areas);options("fProject","project",cfg.projects)}
+function draw(){options("fType","type",TYPES);options("fArea","area",cfg.areas);options("fProject","project",cfg.projects);
+  $("privacy").textContent=cfg.gpsRequired?"Your photo, name and location are used only for CCS attendance records. Location is read only while you take the photo.":"Your photos and name are used only for CCS attendance records."}
 draw();
-if(/MicroMessenger|FBAN|FBAV|Instagram/i.test(navigator.userAgent))banner("Please open this link in Safari or Chrome. The camera or location may not work inside this app.");
+if(/MicroMessenger|FBAN|FBAV|Instagram/i.test(navigator.userAgent))banner("Please open this link in Safari or Chrome. The camera may not work inside this app.");
 if(!window.CCS_API_URL){banner("This page is not connected to the attendance server yet.");return}
 api({action:"config"}).then(function(r){cfg=r;draw();if(!r.codeRequired){$("checking").hidden=true;showForm()}},function(){});
 var saved=store.get("ccs_code");
