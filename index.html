@@ -77,7 +77,7 @@ button:disabled{opacity:.5;cursor:default}
     <div class="field" id="fName"><label for="name">Team leader/Foreman</label>
       <input id="name" class="text" maxlength="80" autocomplete="name" placeholder="Full name"><p class="err"></p></div>
     <div class="field" id="fPersonnel"><label for="personnel">Number of Site Personnel</label>
-      <input id="personnel" class="text" inputmode="numeric" autocomplete="off" placeholder="e.g. 12"><p class="err"></p></div>
+      <input id="personnel" class="text" inputmode="numeric" pattern="[0-9]*" maxlength="4" autocomplete="off" placeholder="e.g. 12"><p class="err"></p></div>
     </div>
     <div class="field" id="fPhoto"><label>Site Photo</label>
       <img id="shot" alt="Site photo with date, time and location" hidden>
@@ -171,6 +171,17 @@ $("form").addEventListener("input",function(e){
   // every field except the head count is printed on the photo
   if(shot&&e.target.id!=="personnel")dropShot("You changed a detail that is printed on the photo. Please take the photo again.");
 });
+
+// Head count: digits only. Arabic and full-width digits become 0-9; everything else is removed.
+function digitsOnly(e){
+  if(e.isComposing)return;
+  var i=$("personnel"),v=i.value.replace(/[\u0660-\u0669\u06F0-\u06F9\uFF10-\uFF19]/g,function(c){return String(c.charCodeAt(0)&15)});
+  // Arabic-Indic, Persian and full-width digits all keep their value in the last four bits
+  v=v.replace(/[^0-9]/g,"").replace(/^0+/,"").slice(0,4);
+  if(v!==i.value)i.value=v;
+}
+$("personnel").addEventListener("input",digitsOnly);
+$("personnel").addEventListener("compositionend",digitsOnly);
 
 /* ---------- camera and GPS ---------- */
 var HELP=" Open your phone settings, allow it for this browser, then reload this page.";
